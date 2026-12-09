@@ -1,0 +1,21 @@
+# Секреты и конфигурация
+.env
+
+# Активные сессии аккаунтов MAX и WhatsApp
+cache/
+*.db
+*.sqlite
+*.sqlite3
+
+# Виртуальное окружение и кэш Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Системные и IDE-файлы
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
