@@ -842,11 +842,69 @@ async def on_max_message(message: Message, client: Client) -> None:
         except Exception as exc:
             logger.error("Ошибка отправки резервного текста в Telegram: %s", exc)
 
+def patch_pymax_sticker_validation() -> None:
+    """
+    Обходит баг валидации в pymax: сервер MAX может присылать вложения
+    типа STICKER без поля 'time', из-за чего падает LoginResponse.
+    """
+    try:
+        import sys
+        from pydantic import BaseModel
+        from pymax.types.domain import StickerAttachment
+
+        if "time" in StickerAttachment.model_fields:
+            StickerAttachment.model_fields["time"].default = 0
+            StickerAttachment.model_fields["time"].annotation = int | None
+            StickerAttachment.model_rebuild(force=True)
+
+        for mod_name, mod in list(sys.modules.items()):
+            if not mod_name.startswith("pymax") or mod is None:
+                continue
+            for attr in vars(mod).values():
+                if (
+                    isinstance(attr, type)
+                    and issubclass(attr, BaseModel)
+                    and attr is not BaseModel
+                    and getattr(attr, "__module__", "").startswith("pymax")
+                ):
+                    try:
+                        attr.model_rebuild(force=True)
+                    except Exception:
+                        pass
+    except Exception as exc:
+        logger.warning("Не удалось пересобрать схемы StickerAttachment: %s", exc)
+
+    try:
+        import pymax.api.response as pymax_resp
+
+        orig_require = getattr(pymax_resp, "require_payload_model", None)
+        if callable(orig_require):
+
+            def _fix_sticker_payload(obj: Any) -> None:
+                if isinstance(obj, dict):
+                    if obj.get("_type") == "STICKER" and obj.get("time") is None:
+                        obj["time"] = 0
+                    for v in obj.values():
+                        _fix_sticker_payload(v)
+                elif isinstance(obj, list):
+                    for item in obj:
+                        _fix_sticker_payload(item)
+
+            def _patched_require_payload_model(response: Any, model: Any) -> Any:
+                payload = getattr(response, "payload", None)
+                if payload is not None:
+                    _fix_sticker_payload(payload)
+                return orig_require(response, model)
+
+            pymax_resp.require_payload_model = _patched_require_payload_model
+    except Exception as exc:
+        logger.warning("Не удалось пропатчить require_payload_model: %s", exc)
 
 # ---------------------------------------------------------------------------
 # Точка входа
 # ---------------------------------------------------------------------------
 async def main() -> None:
+    patch_pymax_sticker_validation()
     logger.info("Запуск моста MAX -> Telegram (режим строгого чтения в MAX)...")
     tasks = [asyncio.create_task(max_client.start(), name="max_client")]
 
