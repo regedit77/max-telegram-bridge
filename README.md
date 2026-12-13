@@ -154,3 +154,161 @@ python wa_bridge.py
 5. Добавить полноценную поддержку linux (и возможно позже сделать упор на неё), и готовые docer контейнеры для быстрого старта
 6. Обновить README с скриншотами работы скриптов
 
+---
+
+# max-telegram-bridge (English)
+An asynchronous, read-only bridge for forwarding messages, media albums, and files from MAX, WhatsApp, and VK group chats into dedicated Telegram Topics.
+
+# MAX, WhatsApp & VK -> Telegram Topics Bridge
+
+Asynchronous Python userbot bridges for real-time, one-way message forwarding from **MAX**, **WhatsApp**, and **VK** group chats into separate Topics within a private **Telegram** supergroup.
+
+> **Important Project Status Note:**
+> * **Core Module — MAX Bridge (`main.py`):** Thoroughly developed, battle-tested in live chats, and supports most MAX-specific formats (including system notifications, polls, forwarded messages, and media albums).
+> * **Additional Module — WhatsApp Bridge (`wa_bridge.py`):** Added as a secondary extension sharing the same architecture. It handles basic text and media forwarding, though it has undergone significantly less polishing and requires more careful account handling (see the WhatsApp section below for details).
+> * **Additional Module — VK Bridge (`vk_bridge.py`):** A new experimental extension built on the same architecture. It has not yet been extensively tested, though the theoretical risk to your account is low (see the VK section below for details).
+
+---
+
+## Key Features
+
+* **Strict Read-Only Mode ("Silent Mode"):** The scripts operate strictly as passive event listeners. Your MAX, WhatsApp, and VK accounts **never** send messages to groups, leave reactions, or trigger read receipts.
+* **Multi-Chat Routing (up to 20 groups per messenger):** Each source group chat maps directly to its own dedicated Topic (`message_thread_id`) inside a single Telegram supergroup.
+* **Rich Content & Media Support:**
+  * Text messages formatted with the sender's name in bold and inline link previews.
+  * Grouping of multiple photos, videos, and documents into unified Telegram media albums (`sendMediaGroup`).
+  * Voice message forwarding.
+  * Labels for forwarded messages (*"forwarded message"*).
+  * Clean formatting for polls, displaying the question and list of options.
+  * Text placeholders for stickers (`[Sticker]` / `[Стикер]`) and shared contacts (with automatic phone number masking).
+  * **Telegram Bot API 50 MB Limit Bypass:** Files larger than 48 MB are skipped during download so they don't stall the queue—instead, the script forwards the message text along with a file-size warning.
+* **Universal Proxy Support:** Supports `HTTP`, `HTTPS`, and `SOCKS5` proxies.
+* **Uptime Health Check (`пинг`):** Sending `пинг` (Russian for "ping", case-insensitive) in a designated Telegram Topic prompts the bot to reply with `В сети` ("Online").
+* **Auto-Restart:** Ready-to-use Windows `.bat` scripts automatically restart a crashed bridge after 5 seconds if the network drops.
+
+---
+
+## Repository Structure
+
+```text
+├── main.py              # Core bridge: MAX -> Telegram + "пинг" health-check handler
+├── wa_bridge.py         # Additional bridge: WhatsApp -> Telegram
+├── vk_bridge.py         # Additional bridge: VK -> Telegram
+├── install.bat          # One-click setup for virtual environment, dependencies, and .env (Windows)
+├── run_max.bat          # Launches the MAX bridge in an infinite auto-restart loop
+├── run_wa.bat           # Launches the WhatsApp bridge in an infinite auto-restart loop
+├── run_vk.bat           # Launches the VK bridge in an infinite auto-restart loop
+├── start_all.bat        # Launches all bridges simultaneously in separate terminal windows
+├── requirements.txt     # Python dependencies list
+├── .env.example         # Configuration template file
+└── .gitignore           # Excludes secrets (.env) and session files (cache/) from Git
+```
+
+---
+
+## Quick Start on Windows
+
+### Step 1. Install Python
+Make sure you have **Python 3.10 or newer** installed. During installation on Windows, be sure to check **"Add Python to PATH"**.
+
+### Step 2. Automatic Dependency Installation
+1. Download the repository (click **Code -> Download ZIP** and extract it to a convenient folder, or clone it via `git clone`).
+2. Run **`install.bat`**.
+3. The script will automatically create a `venv` virtual environment, install all required packages from `requirements.txt`, and generate a working `.env` file from `.env.example`.
+
+---
+
+## Configuring Telegram & `.env`
+
+Open the generated **`.env`** file in any text editor (Notepad, VS Code) and fill in your parameters:
+
+### 1. Setting Up the Telegram Bot & Supergroup
+1. Create a bot via **@BotFather** (`/newbot`) and paste the generated token into `TG_BOT_TOKEN`.
+2. Create a private Telegram supergroup and enable **Topics** in the group settings.
+3. Add your bot to this supergroup and **promote it to Administrator** (this is required so the bot can post into Topics and read plain-text `пинг` commands without a slash).
+4. Retrieve your `TG_GROUP_ID` and target Topic IDs:
+   * Copy the link to any message inside the target Topic (right-click the message -> *Copy Message Link*).
+   * The link will look like `https://t.me/c/2198765432/15/48`, where:
+     * `2198765432` is the group ID (prepend `-100` for `.env`, making it `TG_GROUP_ID=-1002198765432`);
+     * `15` is the Topic ID (`TG_TOPIC_1_ID=15`). For the default *General* topic, the ID is always `1`.
+
+### 2. Proxy Configuration (`TG_PROXY_URL` & `WA_PROXY_URL`)
+If access to Telegram or WhatsApp is restricted on your network/server, specify a local or network proxy URL:
+* **For standard desktop VPN clients** (Happ, v2rayN, Nekoray, Clash — typically expose a local HTTP port):
+  ```env
+  TG_PROXY_URL=http://127.0.0.1:10809
+  ```
+* **For router-level proxies or SOCKS-enabled VPN clients**:
+  ```env
+  TG_PROXY_URL=socks5://192.168.1.1:10808
+  ```
+* By default, **MAX** connects directly without a proxy (to avoid triggering anti-fraud systems), while **WhatsApp** inherits `TG_PROXY_URL`. If you want WhatsApp to connect directly without a proxy, set `WA_PROXY_URL=direct`.
+
+---
+
+## First Run & Account Linking
+
+### 1. Starting the MAX Bridge (`run_max.bat`)
+1. Enter your phone number in `.env` (`MAX_PHONE=+79000000000`) and save the file.
+2. Run **`run_max.bat`**.
+3. On first launch, the library will prompt you in the console for an SMS verification code—enter it and press `Enter`. Your session will be saved in `cache/main.db`, so you won't need to re-enter the code on subsequent restarts.
+4. Immediately after logging in, the script will print a list of all your MAX chats and groups along with their numeric `ID`s.
+5. Copy the desired `ID`s into `.env` (`MAX_GROUP_1_ID=...` and `TG_TOPIC_1_ID=...`), save the file, and restart `run_max.bat`.
+
+### 2. Starting the WhatsApp Bridge (`run_wa.bat`) — Optional
+1. Run **`run_wa.bat`**.
+2. A QR code will appear in the console window (if it doesn't fit completely on screen, reduce the console font size).
+3. Open WhatsApp on your phone -> **Settings -> Linked Devices -> Link a Device** and scan the QR code. Your session will be saved to `cache/wa_session.sqlite3`.
+4. Once connected, the console will display a list of your groups along with their `JID`s (formatted like `120363012345678901@g.us`). Add them to `.env` (`WA_GROUP_1_JID=...` and `TG_WA_TOPIC_1_ID=...`) and restart `run_wa.bat`.
+
+### 3. Starting the VK Bridge (`run_vk.bat`) — Optional
+1. Obtain a permanent `offline` VK user token with `messages,offline` permissions and paste it into `.env` under `VK_TOKEN=vk1.a....`. Recommended service for generating the token: https://vkhost.github.io/ (use App ID `7793118` — *VK Calls / Звонки ВКонтакте*).
+2. Run **`run_vk.bat`** (connections to VK always go directly through your residential IP without a proxy to keep your account safe).
+3. Right after logging in, the script will print a list of available group chats with their `peer_id`s (formatted like `2000000042`).
+4. Add the desired IDs to `.env` (`VK_CHAT_1_ID=...` and `TG_VK_TOPIC_1_ID=...`), save the file, and restart `run_vk.bat`.
+
+### 4. Normal Operation
+Once initial setup is complete, use **`start_all.bat`** to launch all bridges in separate labeled terminal windows. If you only need MAX, just run `run_max.bat`.
+
+---
+
+## Running on Linux / macOS (Manual Setup)
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+# Fill out .env and run the desired script:
+python main.py
+# Or run additional bridges in a separate terminal / screen / systemd service:
+python wa_bridge.py
+```
+
+---
+
+## 24/7 Autostart on Windows
+
+* **Via the Startup Folder (if Windows auto-login is enabled):** Press `Win + R` -> type `shell:startup` -> place a shortcut to `start_all.bat` (or `run_max.bat`) inside the folder.
+* **In the Background Before User Login (via Task Scheduler):** Open `taskschd.msc` -> *Create Task* -> select *"Run whether user is logged on or not"* -> set the trigger to *"At startup"* (with a 30-second delay to let the network initialize) -> set the action to start `run_max.bat` (and optionally create second/third tasks for `run_wa.bat` and `run_vk.bat`).
+
+---
+
+## Important Notes & Security
+
+1. **Session Privacy:** Never share your `.env` file or the `cache/` directory (`main.db`, `wa_session.sqlite3`) with third parties—they contain active authentication tokens for your accounts.
+2. **WhatsApp Specifics (`wa_bridge.py`):**
+   * Using your primary personal WhatsApp number is not recommended. Ideally, register a dedicated account on a secondary SIM card and let it warm up for 2–3 days before linking.
+   * Under WhatsApp Multi-Device rules, linked devices are automatically logged out if the primary mobile client stays offline for more than **14 days**. Open WhatsApp on your phone once every 1–2 weeks to keep the session alive.
+3. **Account Disclaimer:** These scripts operate as userbots (using unofficial APIs and client emulation), which technically violates the Terms of Service of MAX, WhatsApp, and VK. Despite the strict read-only behavior, there is always a risk of account suspension or bans by anti-fraud systems. Use this project at your own risk—the author assumes no responsibility for any restrictions placed on your accounts (use dedicated burner/secondary numbers whenever possible).
+
+---
+
+## Roadmap
+
+1. Add support for multiple Telegram supergroups.
+2. Add support for `Telegram -> Telegram` forwarding.
+3. Consolidate separate launch scripts into a single `.bat` launcher with toggles to enable/disable individual bridges.
+4. Add a unified interactive `.bat` setup wizard so users don't have to manually edit config files.
+5. Add full Linux support (and potentially shift primary focus to Linux), along with ready-to-use Docker containers for quick deployment.
+6. Update the README with screenshots of the bridges in action.
